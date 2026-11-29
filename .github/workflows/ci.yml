@@ -19,3 +19,4 @@ jobs:
           ./build/dev/movegen_test
           ./build/dev/makemove_test
           ./build/dev/perft_test
+          ./build/dev/eval_test
