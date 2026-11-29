@@ -192,20 +192,6 @@ namespace chess
             add_pawn_targets(black_pawn_attacks_right(pawns) & ep, -7, MoveFlag::EnPassant, moves);
         }
     }
-    inline std::vector<Move> generate_moves(const Board &b)
-    {
-        std::vector<Move> moves;
-        const Color side = b.side_to_move;
-        add_pawn_moves(b, side, moves);
-        add_knight_moves(b, side, moves);
-        add_queen_moves(b, side, moves);
-        add_bishop_moves(b, side, moves);
-        add_rook_moves(b, side, moves);
-        add_king_moves(b, side, moves);
-
-        return moves;
-    }
-
     inline bool is_square_attacked(const Board &b, int sq, Color by)
     {
         const Bitboard occupied = b.color_pieces(Color::White) | b.color_pieces(Color::Black);
@@ -251,6 +237,52 @@ namespace chess
 
         return false;
     }
+
+    inline void add_castling_moves(const Board &b, Color side, std::vector<Move> &moves)
+    {
+        const Bitboard occupied = b.color_pieces(Color::White) | b.color_pieces(Color::Black);
+        Color them = Color::Black;
+        int k = 4;                 // e1
+        int k_right = CASTLE_WK;
+        int q_right = CASTLE_WQ;
+        if (side == Color::Black)
+        {
+            them = Color::White;
+            k = 60;               // e8
+            k_right = CASTLE_BK;
+            q_right = CASTLE_BQ;
+        }
+        // kingside: f,g empty; e,f,g not attacked
+        if ((b.castling & k_right) != 0
+            && (occupied & (square_mask(k + 1) | square_mask(k + 2))) == 0
+            && !is_square_attacked(b, k, them)
+            && !is_square_attacked(b, k + 1, them)
+            && !is_square_attacked(b, k + 2, them))
+            moves.push_back(Move{k, k + 2, Piece::No_piece, MoveFlag::Castle});
+        // queenside: d,c,b empty; e,d,c not attacked (b may be attacked)
+        if ((b.castling & q_right) != 0
+            && (occupied & (square_mask(k - 1) | square_mask(k - 2) | square_mask(k - 3))) == 0
+            && !is_square_attacked(b, k, them)
+            && !is_square_attacked(b, k - 1, them)
+            && !is_square_attacked(b, k - 2, them))
+            moves.push_back(Move{k, k - 2, Piece::No_piece, MoveFlag::Castle});
+    }
+
+    inline std::vector<Move> generate_moves(const Board &b)
+    {
+        std::vector<Move> moves;
+        const Color side = b.side_to_move;
+        add_pawn_moves(b, side, moves);
+        add_knight_moves(b, side, moves);
+        add_queen_moves(b, side, moves);
+        add_bishop_moves(b, side, moves);
+        add_rook_moves(b, side, moves);
+        add_king_moves(b, side, moves);
+        add_castling_moves(b, side, moves);
+
+        return moves;
+    }
+
     // only the moves that don't leave our own king attacked
     inline std::vector<Move> generate_legal_moves(Board &b)
     {

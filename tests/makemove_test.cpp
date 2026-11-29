@@ -54,4 +54,15 @@ int main()
     assert(q.piece_at(48) == Piece::No_piece);
     unmake_move(q, promo, uq);
     assert(q == q_before);
+    // O-O: king to g1, rook to f1, white loses both rights, round trip restores all
+    Board c2 = Board::from_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+    const Board c2_before = c2;
+    Move oo{4, 6, Piece::No_piece, MoveFlag::Castle};
+    Undo uc = make_move(c2, oo);
+    assert(c2.piece_at(6) == Piece::W_king);
+    assert(c2.piece_at(5) == Piece::W_rook);
+    assert(c2.piece_at(7) == Piece::No_piece);
+    assert(c2.castling == (CASTLE_BK | CASTLE_BQ));
+    unmake_move(c2, oo, uc);
+    assert(c2 == c2_before);
 }

@@ -10,6 +10,22 @@ namespace chess
         int ep_square = -1;
         int castling = 0;
     };
+    // a right dies when the king or that rook leaves its square, or something lands on it
+    inline void clear_castling_rights(Board &b, int sq)
+    {
+        if (sq == 4)
+            b.castling &= ~(CASTLE_WK | CASTLE_WQ);
+        if (sq == 7)
+            b.castling &= ~CASTLE_WK;
+        if (sq == 0)
+            b.castling &= ~CASTLE_WQ;
+        if (sq == 60)
+            b.castling &= ~(CASTLE_BK | CASTLE_BQ);
+        if (sq == 63)
+            b.castling &= ~CASTLE_BK;
+        if (sq == 56)
+            b.castling &= ~CASTLE_BQ;
+    }
 
     inline Undo make_move(Board &b, const Move &m)
     {
@@ -19,7 +35,6 @@ namespace chess
 
         const Piece moving = b.piece_at(m.from);
         int cap_sq = m.to;
-
         if (m.flag == MoveFlag::EnPassant)
         {
             if (b.side_to_move == Color::White)
@@ -41,6 +56,27 @@ namespace chess
             b.place(m.promotion, m.to); // the new piece lands, the pawn is gone
         else
             b.place(moving, m.to);
+
+        // castling: the king already jumped 2 squares, now the rook hops over it
+        if (m.flag == MoveFlag::Castle)
+        {
+            Piece rook = Piece::W_rook;
+            if (b.side_to_move == Color::Black)
+                rook = Piece::B_rook;
+            if (m.to > m.from)
+            {
+                b.remove(rook, m.from + 3); // h → f
+                b.place(rook, m.from + 1);
+            }
+            else
+            {
+                b.remove(rook, m.from - 4); // a → d
+                b.place(rook, m.from - 1);
+            }
+        }
+        // king or rook left its square, or a rook was captured on its square
+        clear_castling_rights(b, m.from);
+        clear_castling_rights(b, m.to);
 
         // en passant lasts one move, unless this move is a double push
         b.ep_square = -1;
@@ -87,6 +123,23 @@ namespace chess
 
         // same as make: the side is flipped back, so side_to_move is the mover again
         int cap_sq = m.to;
+
+        if (m.flag == MoveFlag::Castle)
+        {
+            Piece rook = Piece::W_rook;
+            if (b.side_to_move == Color::Black)
+                rook = Piece::B_rook;
+            if (m.to > m.from)
+            {
+                b.remove(rook, m.from + 1); // f → h
+                b.place(rook, m.from + 3);
+            }
+            else
+            {
+                b.remove(rook, m.from - 1); // d → a
+                b.place(rook, m.from - 4);
+            }
+        }
         if (m.flag == MoveFlag::EnPassant)
         {
             if (b.side_to_move == Color::White)

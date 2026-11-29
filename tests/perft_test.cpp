@@ -25,4 +25,9 @@ int main()
     assert(perft(pr, 2) == 496);
     assert(perft(pr, 3) == 9483);
     assert(perft(pr, 4) == 182838);
+    // Kiwipete: castling, pins, ep and promotions all in one position
+    Board kp = Board::from_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
+    assert(perft(kp, 1) == 48);
+    assert(perft(kp, 2) == 2039);
+    assert(perft(kp, 3) == 97862);
 }
