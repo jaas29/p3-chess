@@ -21,3 +21,4 @@ jobs:
           ./build/dev/perft_test
           ./build/dev/eval_test
           ./build/dev/search_test
+          ./build/dev/notation_test
