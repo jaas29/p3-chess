@@ -22,3 +22,5 @@ jobs:
           ./build/dev/eval_test
           ./build/dev/search_test
           ./build/dev/notation_test
+          ./build/dev/fen_test
+          ./build/dev/zobrist_test

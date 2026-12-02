@@ -1,8 +1,14 @@
 #pragma once
 #include <array>
-#include "chess/bitboard.h"
+#include <bit>
 #include <iostream>
+#include <optional>
+#include <stdexcept>
+#include <string>
 #include <string_view>
+#include <vector>
+
+#include "chess/bitboard.h"
 namespace chess
 {
 
@@ -102,71 +108,157 @@ namespace chess
             return static_cast<Piece>(i);
         }
 
-        static Board from_fen(std::string_view fen)
+        // reads a FEN; on a bad one returns nothing and writes the reason into `error`
+        static std::optional<Board> parse_fen(std::string_view fen, std::string &error)
         {
-            Board b;
-            int rank = 7; // rank 8= index 7
-            int file = 0;
-
-            for (char c : fen)
+            // split on spaces: pieces, side, castling, en passant (move counters are optional)
+            std::vector<std::string_view> fields;
+            std::size_t start = 0;
+            while (start < fen.size())
             {
-                if (c == ' ')
+                if (fen[start] == ' ')
                 {
-                    break;
+                    ++start;
+                    continue;
                 }
-                else if (c == '/')
+                std::size_t end = fen.find(' ', start);
+                if (end == std::string_view::npos)
+                    end = fen.size();
+                fields.push_back(fen.substr(start, end - start));
+                start = end;
+            }
+            if (fields.size() < 4)
+            {
+                error = "need at least 4 fields (pieces side castling en-passant), got " + std::to_string(fields.size());
+                return std::nullopt;
+            }
+
+            // field 1: pieces, rank 8 first, digits are runs of empty squares
+            Board b;
+            int rank = 7;
+            int file = 0;
+            for (char c : fields[0])
+            {
+                if (c == '/')
                 {
-                    rank = rank - 1;
+                    if (file != 8)
+                    {
+                        error = "rank " + std::to_string(rank + 1) + " has " + std::to_string(file) + " squares, needs 8";
+                        return std::nullopt;
+                    }
+                    if (rank == 0)
+                    {
+                        error = "more than 8 ranks";
+                        return std::nullopt;
+                    }
+                    --rank;
                     file = 0;
                 }
                 else if (c >= '1' && c <= '8')
                 {
                     file += c - '0';
+                    if (file > 8)
+                    {
+                        error = "rank " + std::to_string(rank + 1) + " has more than 8 squares";
+                        return std::nullopt;
+                    }
                 }
                 else
                 {
-                    b.place(piece_from_char(c), rank * 8 + file);
-                    file++;
+                    const Piece p = piece_from_char(c);
+                    if (p == Piece::No_piece)
+                    {
+                        error = std::string("unknown piece letter '") + c + "'";
+                        return std::nullopt;
+                    }
+                    if (file > 7)
+                    {
+                        error = "rank " + std::to_string(rank + 1) + " has more than 8 squares";
+                        return std::nullopt;
+                    }
+                    if ((p == Piece::W_pawn || p == Piece::B_pawn) && (rank == 0 || rank == 7))
+                    {
+                        error = "pawn on rank 1 or 8";
+                        return std::nullopt;
+                    }
+                    b.place(p, rank * 8 + file);
+                    ++file;
                 }
             }
-            const std::size_t pos = fen.find(' ');
-
-            if (fen[pos + 1] == 'b')
+            if (rank != 0 || file != 8)
             {
+                error = "the board needs 8 ranks of 8 squares";
+                return std::nullopt;
+            }
+            // field 2: side to move
+            if (fields[1] == "b")
                 b.side_to_move = Color::Black;
-            }
-            std::size_t i = pos + 3;
-            while (i < fen.size() && fen[i] != ' ')
+            else if (fields[1] != "w")
             {
-                const char c = fen[i];
-                if (c == 'K')
-                {
-                    b.castling |= CASTLE_WK;
-                }
-                else if (c == 'Q')
-                {
-                    b.castling |= CASTLE_WQ;
-                }
-                else if (c == 'k')
-                {
-                    b.castling |= CASTLE_BK;
-                }
-                else if (c == 'q')
-                {
-                    b.castling |= CASTLE_BQ;
-                }
-                i++;
-            }
-            // field 4 en passant square
-            if (fen[i + 1] != '-')
-            {
-                file = fen[i + 1] - 'a';
-                rank = fen[i + 2] - '1';
-                b.ep_square = rank * 8 + file;
+                error = "side to move must be w or b";
+                return std::nullopt;
             }
 
+            // field 3: castling rights
+            if (fields[2] != "-")
+            {
+                for (char c : fields[2])
+                {
+                    if (c == 'K')
+                        b.castling |= CASTLE_WK;
+                    else if (c == 'Q')
+                        b.castling |= CASTLE_WQ;
+                    else if (c == 'k')
+                        b.castling |= CASTLE_BK;
+                    else if (c == 'q')
+                        b.castling |= CASTLE_BQ;
+                    else
+                    {
+                        error = std::string("unknown castling letter '") + c + "'";
+                        return std::nullopt;
+                    }
+                }
+            }
+            // field 4: en passant square, only ever on rank 3 or 6
+            const std::string_view ep = fields[3];
+            if (ep != "-")
+            {
+                if (ep.size() != 2 || ep[0] < 'a' || ep[0] > 'h' || (ep[1] != '3' && ep[1] != '6'))
+                {
+                    error = "en passant square must be - or a square on rank 3 or 6";
+                    return std::nullopt;
+                }
+                b.ep_square = (ep[1] - '1') * 8 + (ep[0] - 'a');
+            }
             return b;
         }
+
+        // for FENs we trust (tests, the start position): a bad one throws with the reason
+        static Board from_fen(std::string_view fen)
+        {
+            std::string error;
+            const std::optional<Board> b = parse_fen(fen, error);
+            if (!b)
+                throw std::invalid_argument("bad FEN: " + error);
+            return *b;
+        }
+        // FEN syntax can be fine and the position still unplayable (tests use half-empty boards,
+        // so parse_fen allows them); the play loop checks this before starting a game
+        std::optional<std::string> position_problem() const
+        {
+            if (std::popcount(pieces[static_cast<int>(Piece::W_king)]) != 1 ||
+                std::popcount(pieces[static_cast<int>(Piece::B_king)]) != 1)
+                return "each side needs exactly one king";
+            const bool wk_home = piece_at(4) == Piece::W_king;
+            const bool bk_home = piece_at(60) == Piece::B_king;
+            if (((castling & CASTLE_WK) && !(wk_home && piece_at(7) == Piece::W_rook)) ||
+                ((castling & CASTLE_WQ) && !(wk_home && piece_at(0) == Piece::W_rook)) ||
+                ((castling & CASTLE_BK) && !(bk_home && piece_at(63) == Piece::B_rook)) ||
+                ((castling & CASTLE_BQ) && !(bk_home && piece_at(56) == Piece::B_rook)))
+                return "castling right without the king and rook on their home squares";
+            return std::nullopt;
+        }
+
         void print() const
         {
             for (int rank = 7; rank >= 0; rank--)
