@@ -46,7 +46,7 @@ namespace chess
     inline int move_order_score(const Board &b, const Move &m)
     {
         const Piece victim = captured_piece(b, m);
-        if (victim == Piece::No_piece)./build/release/play perft 6
+        if (victim == Piece::No_piece)
             return 0;
         const int v = PIECE_VALUE[static_cast<int>(victim) % 6];
         const int a = PIECE_VALUE[static_cast<int>(b.piece_at(m.from)) % 6];
